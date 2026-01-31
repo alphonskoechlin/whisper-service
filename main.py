@@ -5,12 +5,14 @@ Uses system-installed Whisper (via brew) instead of Python package
 """
 
 import os
+import sys
 import uuid
 import time
 import threading
 import queue
 import subprocess
 import json
+import logging
 from pathlib import Path
 from typing import Optional, Dict, List
 from datetime import datetime
@@ -20,6 +22,17 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler('/tmp/whisper-service-detailed.log')
+    ]
+)
+logger = logging.getLogger(__name__)
 
 
 # ============================================================================
@@ -80,20 +93,20 @@ class WhisperService:
         
     def load_model(self, model_name: str):
         """'Load' a Whisper model (just sets the default)"""
-        print(f"Setting default model to '{model_name}'...")
+        logger.info(f"Setting default model to '{model_name}'...")
         
         if model_name not in MODELS_AVAILABLE:
-            print(f"❌ Unknown model: {model_name}")
+            logger.info(f"❌ Unknown model: {model_name}")
             return False
         
         # Check if model file exists
         model_file = MODELS_DIR / f"{model_name}.pt"
         if not model_file.exists():
-            print(f"⚠️  Model file not found: {model_file}")
-            print(f"   Will be downloaded on first use")
+            logger.info(f"⚠️  Model file not found: {model_file}")
+            logger.info(f"   Will be downloaded on first use")
         
         self.model_name = model_name
-        print(f"✅ Default model set to '{model_name}'")
+        logger.info(f"✅ Default model set to '{model_name}'")
         
         return True
     
@@ -128,7 +141,12 @@ class WhisperService:
         self.jobs[job_id] = job
         self.job_queue.put(job_id)
         
-        print(f"📝 Job {job_id} queued: {file_path}")
+        logger.info(f"📝 Job {job_id} queued")
+        logger.info(f"   File: {file_path}")
+        logger.info(f"   Language: {language or 'auto-detect'}")
+        logger.info(f"   Task: {task}")
+        logger.info(f"   Queue size: {self.job_queue.qsize()}")
+        
         return job_id
     
     def process_jobs(self):
@@ -158,19 +176,25 @@ class WhisperService:
                 job.last_update = datetime.now()
                 job.progress = 0.1
                 
-                print(f"🎤 Processing job {job_id}: {job.file_path}")
+                logger.info("=" * 80)
+                logger.info(f"🎤 Starting job {job_id}")
+                logger.info(f"   File: {job.file_path}")
+                logger.info(f"   Size: {Path(job.file_path).stat().st_size / 1024 / 1024:.2f} MB")
+                logger.info(f"   Model: {self.model_name or DEFAULT_MODEL}")
+                logger.info("=" * 80)
                 
                 # Check if file exists
                 if not Path(job.file_path).exists():
                     raise Exception(f"File not found: {job.file_path}")
                 
-                # Build whisper command
+                # Build whisper command with verbose output
                 cmd = [
                     WHISPER_BIN,
                     job.file_path,
                     "--model", self.model_name or DEFAULT_MODEL,
                     "--output_format", "txt",
                     "--output_dir", "/tmp",
+                    "--verbose", "True",  # Enable verbose output
                 ]
                 
                 if job.language:
@@ -182,33 +206,78 @@ class WhisperService:
                 job.progress = 0.3
                 job.last_update = datetime.now()
                 
-                # Run whisper (Popen for PID tracking)
-                print(f"Running: {' '.join(cmd)}")
+                # Run whisper (Popen for real-time output and PID tracking)
+                logger.info(f"🎬 Running: {' '.join(cmd)}")
+                
+                # Use unbuffered output by setting PYTHONUNBUFFERED
+                env = os.environ.copy()
+                env['PYTHONUNBUFFERED'] = '1'
+                
                 process = subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True
+                    stderr=subprocess.STDOUT,  # Combine stderr into stdout
+                    text=True,
+                    bufsize=0,  # Unbuffered
+                    env=env
                 )
                 
                 job.process_pid = process.pid
-                job.progress = 0.5
-                job.last_update = datetime.now()
+                logger.info(f"📍 Process PID: {process.pid}")
                 
-                # Wait for completion
-                stdout, stderr = process.communicate(timeout=1800)  # 30 minute timeout
+                # Read output with a thread to avoid blocking
+                output_lines = []
+                last_progress_update = time.time()
+                last_line_time = time.time()
                 
-                job.progress = 0.9
+                def read_output():
+                    """Thread to read output non-blocking"""
+                    for line in iter(process.stdout.readline, ''):
+                        if not line:
+                            break
+                        line = line.strip()
+                        if line:
+                            logger.info(f"  [Whisper] {line}")
+                            output_lines.append(line)
+                
+                reader_thread = threading.Thread(target=read_output, daemon=True)
+                reader_thread.start()
+                
+                # Monitor progress while process is running
+                while process.poll() is None:
+                    current_time = time.time()
+                    
+                    # Update progress every 2 seconds (gradual increment)
+                    if current_time - last_progress_update > 2:
+                        if job.progress < 0.9:
+                            job.progress = min(0.9, job.progress + 0.02)
+                            job.last_update = datetime.now()
+                            last_progress_update = current_time
+                            logger.info(f"   Progress: {job.progress * 100:.0f}%")
+                    
+                    time.sleep(1)
+                
+                # Wait for reader thread to finish
+                reader_thread.join(timeout=5)
+                
+                job.progress = 0.95
                 job.last_update = datetime.now()
                 
                 if process.returncode != 0:
-                    raise Exception(f"Whisper failed: {stderr}")
+                    error_output = "\n".join(output_lines[-20:])  # Last 20 lines
+                    logger.info(f"❌ Whisper failed with code {process.returncode}")
+                    logger.info(f"   Last output:\n{error_output}")
+                    raise Exception(f"Whisper failed (exit {process.returncode}): {error_output}")
                 
                 # Read output file
                 input_file = Path(job.file_path)
                 output_file = Path("/tmp") / f"{input_file.stem}.txt"
                 
+                logger.info(f"📂 Looking for output file: {output_file}")
+                
                 if not output_file.exists():
+                    logger.error(f"❌ Output file not found: {output_file}")
+                    logger.error(f"   Directory contents: {list(Path('/tmp').glob(f'{input_file.stem}*'))}")
                     raise Exception(f"Output file not found: {output_file}")
                 
                 job.result = output_file.read_text()
@@ -220,7 +289,14 @@ class WhisperService:
                 output_file.unlink()
                 
                 elapsed = (job.completed_at - job.started_at).total_seconds()
-                print(f"✅ Job {job_id} completed in {elapsed:.2f}s")
+                result_length = len(job.result)
+                
+                logger.info("=" * 80)
+                logger.info(f"✅ Job {job_id} COMPLETED")
+                logger.info(f"   Duration: {elapsed:.2f}s")
+                logger.info(f"   Transcript length: {result_length} characters")
+                logger.info(f"   First 100 chars: {job.result[:100]}...")
+                logger.info("=" * 80)
                 
             except subprocess.TimeoutExpired:
                 job.status = "failed"
@@ -236,17 +312,17 @@ class WhisperService:
                     except:
                         pass
                 
-                print(f"❌ Job {job_id} timed out")
+                logger.info(f"❌ Job {job_id} timed out")
             
             except Exception as e:
                 # Check if job was cancelled
                 if job.status == "cancelled":
-                    print(f"🛑 Job {job_id} was cancelled")
+                    logger.info(f"🛑 Job {job_id} was cancelled")
                 else:
                     job.status = "failed"
                     job.error = str(e)
                     job.completed_at = datetime.now()
-                    print(f"❌ Job {job_id} failed: {e}")
+                    logger.info(f"❌ Job {job_id} failed: {e}")
             
             finally:
                 self.job_queue.task_done()
@@ -280,9 +356,9 @@ class WhisperService:
                 import os
                 import signal
                 os.kill(job.process_pid, signal.SIGTERM)
-                print(f"🛑 Killed process {job.process_pid} for job {job_id}")
+                logger.info(f"🛑 Killed process {job.process_pid} for job {job_id}")
             except Exception as e:
-                print(f"⚠️  Failed to kill process: {e}")
+                logger.info(f"⚠️  Failed to kill process: {e}")
         
         job.status = "cancelled"
         job.completed_at = datetime.now()
@@ -300,7 +376,7 @@ class WhisperService:
                 if job.last_update:
                     elapsed = (now - job.last_update).total_seconds()
                     if elapsed > 300:  # 5 minutes
-                        print(f"⚠️  Job {job.job_id} appears stuck (no update for {elapsed:.0f}s)")
+                        logger.info(f"⚠️  Job {job.job_id} appears stuck (no update for {elapsed:.0f}s)")
                         job.status = "failed"
                         job.error = f"Job stuck - no progress for {elapsed:.0f} seconds"
                         job.completed_at = now
@@ -311,7 +387,7 @@ class WhisperService:
                                 import os
                                 import signal
                                 os.kill(job.process_pid, signal.SIGKILL)
-                                print(f"🛑 Force-killed stuck process {job.process_pid}")
+                                logger.info(f"🛑 Force-killed stuck process {job.process_pid}")
                             except:
                                 pass
 

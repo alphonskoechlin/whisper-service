@@ -306,7 +306,6 @@ class WhisperService:
                 # Kill the process
                 if job.process_pid:
                     try:
-                        import os
                         import signal
                         os.kill(job.process_pid, signal.SIGKILL)
                     except:
@@ -353,7 +352,6 @@ class WhisperService:
         # Kill the process if running
         if job.process_pid:
             try:
-                import os
                 import signal
                 os.kill(job.process_pid, signal.SIGTERM)
                 logger.info(f"🛑 Killed process {job.process_pid} for job {job_id}")
@@ -384,7 +382,6 @@ class WhisperService:
                         # Try to kill the process
                         if job.process_pid:
                             try:
-                                import os
                                 import signal
                                 os.kill(job.process_pid, signal.SIGKILL)
                                 logger.info(f"🛑 Force-killed stuck process {job.process_pid}")

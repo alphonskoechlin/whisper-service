@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.0 - 2026-01-31
+
+### ✨ New Features
+
+- **Duration Tracking:** Total encoding time now shown for all completed/failed/cancelled jobs
+- **Verbose Logging:** Comprehensive logging with progress updates, job details, and debugging info
+- **Real-time Progress:** Granular progress updates every 2 seconds (30% → 90%)
+- **Structured Logging:** Python logging module with timestamps and log levels
+
+### 📋 Logging
+
+- New detailed log file: `/tmp/whisper-service-detailed.log`
+- Job submit details: File path, size, language, model, queue size
+- Real-time progress updates logged every 2 seconds
+- Completion summary: Duration, transcript length, preview
+- Error messages with full context
+
 ## v1.1.0 - 2026-01-31
 
 ### ✨ New Features

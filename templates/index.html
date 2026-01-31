@@ -401,6 +401,7 @@
                             </div>
                             <div><strong>File:</strong> ${job.file_path}</div>
                             ${job.language ? `<div><strong>Language:</strong> ${job.language}</div>` : ''}
+                            ${job.duration_seconds ? `<div><strong>Duration:</strong> ${job.duration_seconds.toFixed(2)}s</div>` : ''}
                             ${job.status === 'processing' ? `
                                 <div class="progress-bar">
                                     <div class="progress-fill" style="width: ${job.progress * 100}%"></div>

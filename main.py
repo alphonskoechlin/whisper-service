@@ -69,6 +69,7 @@ class TranscriptionJob(BaseModel):
     completed_at: Optional[datetime] = None
     last_update: Optional[datetime] = None
     process_pid: Optional[int] = None
+    duration_seconds: Optional[float] = None  # Total encoding time
 
 
 class ModelInfo(BaseModel):
@@ -284,16 +285,16 @@ class WhisperService:
                 job.status = "completed"
                 job.progress = 1.0
                 job.completed_at = datetime.now()
+                job.duration_seconds = (job.completed_at - job.started_at).total_seconds()
                 
                 # Clean up output file
                 output_file.unlink()
                 
-                elapsed = (job.completed_at - job.started_at).total_seconds()
                 result_length = len(job.result)
                 
                 logger.info("=" * 80)
                 logger.info(f"✅ Job {job_id} COMPLETED")
-                logger.info(f"   Duration: {elapsed:.2f}s")
+                logger.info(f"   Duration: {job.duration_seconds:.2f}s")
                 logger.info(f"   Transcript length: {result_length} characters")
                 logger.info(f"   First 100 chars: {job.result[:100]}...")
                 logger.info("=" * 80)
@@ -302,6 +303,7 @@ class WhisperService:
                 job.status = "failed"
                 job.error = "Transcription timeout (30 minutes exceeded)"
                 job.completed_at = datetime.now()
+                job.duration_seconds = (job.completed_at - job.started_at).total_seconds()
                 
                 # Kill the process
                 if job.process_pid:
@@ -311,7 +313,7 @@ class WhisperService:
                     except:
                         pass
                 
-                logger.info(f"❌ Job {job_id} timed out")
+                logger.info(f"❌ Job {job_id} timed out after {job.duration_seconds:.2f}s")
             
             except Exception as e:
                 # Check if job was cancelled
@@ -321,7 +323,9 @@ class WhisperService:
                     job.status = "failed"
                     job.error = str(e)
                     job.completed_at = datetime.now()
-                    logger.info(f"❌ Job {job_id} failed: {e}")
+                    if job.started_at:
+                        job.duration_seconds = (job.completed_at - job.started_at).total_seconds()
+                    logger.info(f"❌ Job {job_id} failed after {job.duration_seconds or 0:.2f}s: {e}")
             
             finally:
                 self.job_queue.task_done()
@@ -361,6 +365,10 @@ class WhisperService:
         job.status = "cancelled"
         job.completed_at = datetime.now()
         job.error = "Job cancelled by user"
+        
+        # Calculate duration
+        if job.started_at:
+            job.duration_seconds = (job.completed_at - job.started_at).total_seconds()
         
         return True
     

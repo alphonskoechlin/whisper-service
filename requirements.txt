@@ -1,0 +1,7 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic>=2.11.0  # Latest version with Python 3.14 support
+python-multipart==0.0.20
+jinja2==3.1.5
+# Uses system whisper (installed via brew)
+# No Python whisper/torch dependencies needed

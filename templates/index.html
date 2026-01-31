@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whisper Service</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        
+        .section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+        
+        .model-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .model-card {
+            padding: 15px;
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+        
+        .model-card:hover {
+            border-color: #667eea;
+            transform: translateY(-2px);
+        }
+        
+        .model-card.active {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+        
+        .model-card.loading {
+            opacity: 0.6;
+            cursor: wait;
+        }
+        
+        .model-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        
+        .model-size {
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+            color: #333;
+        }
+        
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        button:hover {
+            background: #5568d3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .job {
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .job-id {
+            font-family: monospace;
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .job-status {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .status-queued { background: #ffeaa7; color: #d63031; }
+        .status-processing { background: #74b9ff; color: #0984e3; }
+        .status-completed { background: #55efc4; color: #00b894; }
+        .status-failed { background: #ff7675; color: #d63031; }
+        
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s;
+        }
+        
+        .job-result {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+            font-size: 14px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .error {
+            color: #d63031;
+            background: #ffe0e0;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .status-ok { background: #00b894; }
+        .status-error { background: #d63031; }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Whisper Service</h1>
+        <p class="subtitle">Keep model loaded in RAM for fast transcription</p>
+        
+        <!-- Model Selection -->
+        <div class="section">
+            <h2>Model Selection</h2>
+            <div id="model-status"></div>
+            <div class="model-grid" id="model-grid"></div>
+        </div>
+        
+        <!-- Transcription Form -->
+        <div class="section">
+            <h2>New Transcription</h2>
+            <form id="transcribe-form">
+                <div class="form-group">
+                    <label for="file-path">File Path</label>
+                    <input type="text" id="file-path" required placeholder="/path/to/audio.mp3">
+                </div>
+                
+                <div class="form-group">
+                    <label for="language">Language (optional)</label>
+                    <select id="language">
+                        <option value="">Auto-detect</option>
+                        <option value="en">English</option>
+                        <option value="de">German</option>
+                        <option value="fr">French</option>
+                        <option value="es">Spanish</option>
+                        <option value="it">Italian</option>
+                        <option value="pt">Portuguese</option>
+                        <option value="nl">Dutch</option>
+                        <option value="ja">Japanese</option>
+                        <option value="zh">Chinese</option>
+                    </select>
+                </div>
+                
+                <button type="submit">Start Transcription</button>
+            </form>
+        </div>
+        
+        <!-- Jobs -->
+        <div class="section">
+            <h2>Jobs</h2>
+            <div id="jobs-list"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_BASE = '';
+        let currentModel = null;
+        let pollInterval = null;
+        
+        // Load models on page load
+        async function loadModels() {
+            try {
+                const res = await fetch(`${API_BASE}/api/models`);
+                const data = await res.json();
+                
+                currentModel = data.current;
+                
+                const grid = document.getElementById('model-grid');
+                grid.innerHTML = '';
+                
+                data.models.forEach(model => {
+                    const card = document.createElement('div');
+                    card.className = 'model-card';
+                    if (model.loaded) card.classList.add('active');
+                    
+                    card.innerHTML = `
+                        <div class="model-name">${model.name}</div>
+                        <div class="model-size">${model.size_mb ? (model.size_mb / 1024).toFixed(1) + ' GB' : 'Not downloaded'}</div>
+                    `;
+                    
+                    card.onclick = () => loadModel(model.name, card);
+                    grid.appendChild(card);
+                });
+                
+                updateStatus(data.current);
+            } catch (err) {
+                console.error('Failed to load models:', err);
+            }
+        }
+        
+        async function loadModel(name, card) {
+            if (card.classList.contains('loading')) return;
+            
+            card.classList.add('loading');
+            updateStatus(`Loading ${name}...`);
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/models/${name}/load`, {
+                    method: 'POST'
+                });
+                
+                if (res.ok) {
+                    currentModel = name;
+                    await loadModels();
+                } else {
+                    alert('Failed to load model');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            } finally {
+                card.classList.remove('loading');
+            }
+        }
+        
+        function updateStatus(text) {
+            const status = document.getElementById('model-status');
+            const isLoaded = currentModel !== null;
+            
+            status.innerHTML = `
+                <p style="margin-bottom: 10px;">
+                    <span class="status-indicator ${isLoaded ? 'status-ok' : 'status-error'}"></span>
+                    <strong>${text || 'No model loaded'}</strong>
+                </p>
+            `;
+        }
+        
+        // Submit transcription
+        document.getElementById('transcribe-form').onsubmit = async (e) => {
+            e.preventDefault();
+            
+            const filePath = document.getElementById('file-path').value;
+            const language = document.getElementById('language').value;
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/transcribe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        file_path: filePath,
+                        language: language || null,
+                        task: 'transcribe'
+                    })
+                });
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    alert(`Job submitted: ${data.job_id}`);
+                    loadJobs();
+                } else {
+                    const error = await res.json();
+                    alert('Error: ' + error.detail);
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        };
+        
+        // Load jobs
+        async function loadJobs() {
+            try {
+                const res = await fetch(`${API_BASE}/api/jobs`);
+                const data = await res.json();
+                
+                const list = document.getElementById('jobs-list');
+                
+                if (data.jobs.length === 0) {
+                    list.innerHTML = '<div class="empty-state">No jobs yet</div>';
+                    return;
+                }
+                
+                list.innerHTML = data.jobs
+                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                    .map(job => `
+                        <div class="job">
+                            <div class="job-header">
+                                <div class="job-id">${job.job_id}</div>
+                                <div class="job-status status-${job.status}">${job.status}</div>
+                            </div>
+                            <div><strong>File:</strong> ${job.file_path}</div>
+                            ${job.language ? `<div><strong>Language:</strong> ${job.language}</div>` : ''}
+                            ${job.status === 'processing' ? `
+                                <div class="progress-bar">
+                                    <div class="progress-fill" style="width: ${job.progress * 100}%"></div>
+                                </div>
+                            ` : ''}
+                            ${job.result ? `<div class="job-result">${job.result}</div>` : ''}
+                            ${job.error ? `<div class="error">${job.error}</div>` : ''}
+                        </div>
+                    `).join('');
+            } catch (err) {
+                console.error('Failed to load jobs:', err);
+            }
+        }
+        
+        // Initial load
+        loadModels();
+        loadJobs();
+        
+        // Poll for updates every 2 seconds
+        pollInterval = setInterval(loadJobs, 2000);
+    </script>
+</body>
+</html>

@@ -166,6 +166,7 @@
         .status-processing { background: #74b9ff; color: #0984e3; }
         .status-completed { background: #55efc4; color: #00b894; }
         .status-failed { background: #ff7675; color: #d63031; }
+        .status-cancelled { background: #dfe6e9; color: #2d3436; }
         
         .progress-bar {
             width: 100%;
@@ -389,7 +390,14 @@
                         <div class="job">
                             <div class="job-header">
                                 <div class="job-id">${job.job_id}</div>
-                                <div class="job-status status-${job.status}">${job.status}</div>
+                                <div style="display: flex; gap: 10px; align-items: center;">
+                                    <div class="job-status status-${job.status}">${job.status}</div>
+                                    ${job.status === 'processing' || job.status === 'queued' ? `
+                                        <button onclick="cancelJob('${job.job_id}')" style="padding: 4px 12px; font-size: 12px; background: #d63031;">
+                                            Cancel
+                                        </button>
+                                    ` : ''}
+                                </div>
                             </div>
                             <div><strong>File:</strong> ${job.file_path}</div>
                             ${job.language ? `<div><strong>Language:</strong> ${job.language}</div>` : ''}
@@ -398,7 +406,12 @@
                                     <div class="progress-fill" style="width: ${job.progress * 100}%"></div>
                                 </div>
                             ` : ''}
-                            ${job.result ? `<div class="job-result">${job.result}</div>` : ''}
+                            ${job.result ? `
+                                <div class="job-result">${job.result}</div>
+                                <button onclick="copyTranscript('${job.job_id}')" style="margin-top: 10px; font-size: 14px;">
+                                    📋 Copy Transcript
+                                </button>
+                            ` : ''}
                             ${job.error ? `<div class="error">${job.error}</div>` : ''}
                         </div>
                     `).join('');
@@ -410,6 +423,42 @@
         // Initial load
         loadModels();
         loadJobs();
+        
+        // Cancel job
+        async function cancelJob(jobId) {
+            if (!confirm('Cancel this job?')) return;
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/jobs/${jobId}/cancel`, {
+                    method: 'POST'
+                });
+                
+                if (res.ok) {
+                    alert('Job cancelled');
+                    loadJobs();
+                } else {
+                    const error = await res.json();
+                    alert('Error: ' + error.detail);
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+        
+        // Copy transcript to clipboard
+        async function copyTranscript(jobId) {
+            try {
+                const res = await fetch(`${API_BASE}/api/jobs/${jobId}`);
+                const job = await res.json();
+                
+                if (job.result) {
+                    await navigator.clipboard.writeText(job.result);
+                    alert('Transcript copied to clipboard!');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
         
         // Poll for updates every 2 seconds
         pollInterval = setInterval(loadJobs, 2000);

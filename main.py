@@ -47,13 +47,15 @@ class TranscriptionJob(BaseModel):
     file_path: str
     language: Optional[str]
     task: str
-    status: str  # queued, processing, completed, failed
+    status: str  # queued, processing, completed, failed, cancelled
     progress: float = 0.0
     result: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+    last_update: Optional[datetime] = None
+    process_pid: Optional[int] = None
 
 
 class ModelInfo(BaseModel):
@@ -133,7 +135,14 @@ class WhisperService:
         """Worker thread to process jobs from the queue"""
         print("🔧 Worker thread started")
         
+        last_stuck_check = time.time()
+        
         while self.running:
+            # Check for stuck jobs every 30 seconds
+            if time.time() - last_stuck_check > 30:
+                self.check_stuck_jobs()
+                last_stuck_check = time.time()
+            
             try:
                 # Wait for a job (with timeout so we can check self.running)
                 job_id = self.job_queue.get(timeout=1.0)
@@ -146,6 +155,7 @@ class WhisperService:
                 # Update status
                 job.status = "processing"
                 job.started_at = datetime.now()
+                job.last_update = datetime.now()
                 job.progress = 0.1
                 
                 print(f"🎤 Processing job {job_id}: {job.file_path}")
@@ -170,20 +180,29 @@ class WhisperService:
                     cmd.extend(["--task", "translate"])
                 
                 job.progress = 0.3
+                job.last_update = datetime.now()
                 
-                # Run whisper
+                # Run whisper (Popen for PID tracking)
                 print(f"Running: {' '.join(cmd)}")
-                result = subprocess.run(
+                process = subprocess.Popen(
                     cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=600  # 10 minute timeout
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
                 )
                 
-                job.progress = 0.9
+                job.process_pid = process.pid
+                job.progress = 0.5
+                job.last_update = datetime.now()
                 
-                if result.returncode != 0:
-                    raise Exception(f"Whisper failed: {result.stderr}")
+                # Wait for completion
+                stdout, stderr = process.communicate(timeout=1800)  # 30 minute timeout
+                
+                job.progress = 0.9
+                job.last_update = datetime.now()
+                
+                if process.returncode != 0:
+                    raise Exception(f"Whisper failed: {stderr}")
                 
                 # Read output file
                 input_file = Path(job.file_path)
@@ -203,11 +222,31 @@ class WhisperService:
                 elapsed = (job.completed_at - job.started_at).total_seconds()
                 print(f"✅ Job {job_id} completed in {elapsed:.2f}s")
                 
-            except Exception as e:
+            except subprocess.TimeoutExpired:
                 job.status = "failed"
-                job.error = str(e)
+                job.error = "Transcription timeout (30 minutes exceeded)"
                 job.completed_at = datetime.now()
-                print(f"❌ Job {job_id} failed: {e}")
+                
+                # Kill the process
+                if job.process_pid:
+                    try:
+                        import os
+                        import signal
+                        os.kill(job.process_pid, signal.SIGKILL)
+                    except:
+                        pass
+                
+                print(f"❌ Job {job_id} timed out")
+            
+            except Exception as e:
+                # Check if job was cancelled
+                if job.status == "cancelled":
+                    print(f"🛑 Job {job_id} was cancelled")
+                else:
+                    job.status = "failed"
+                    job.error = str(e)
+                    job.completed_at = datetime.now()
+                    print(f"❌ Job {job_id} failed: {e}")
             
             finally:
                 self.job_queue.task_done()
@@ -224,6 +263,57 @@ class WhisperService:
         self.running = False
         if self.worker_thread:
             self.worker_thread.join(timeout=5.0)
+    
+    def cancel_job(self, job_id: str) -> bool:
+        """Cancel a running job"""
+        if job_id not in self.jobs:
+            return False
+        
+        job = self.jobs[job_id]
+        
+        if job.status not in ["queued", "processing"]:
+            return False
+        
+        # Kill the process if running
+        if job.process_pid:
+            try:
+                import os
+                import signal
+                os.kill(job.process_pid, signal.SIGTERM)
+                print(f"🛑 Killed process {job.process_pid} for job {job_id}")
+            except Exception as e:
+                print(f"⚠️  Failed to kill process: {e}")
+        
+        job.status = "cancelled"
+        job.completed_at = datetime.now()
+        job.error = "Job cancelled by user"
+        
+        return True
+    
+    def check_stuck_jobs(self):
+        """Check for stuck jobs and mark them as failed"""
+        now = datetime.now()
+        
+        for job in self.jobs.values():
+            if job.status == "processing":
+                # Check if last update was more than 5 minutes ago
+                if job.last_update:
+                    elapsed = (now - job.last_update).total_seconds()
+                    if elapsed > 300:  # 5 minutes
+                        print(f"⚠️  Job {job.job_id} appears stuck (no update for {elapsed:.0f}s)")
+                        job.status = "failed"
+                        job.error = f"Job stuck - no progress for {elapsed:.0f} seconds"
+                        job.completed_at = now
+                        
+                        # Try to kill the process
+                        if job.process_pid:
+                            try:
+                                import os
+                                import signal
+                                os.kill(job.process_pid, signal.SIGKILL)
+                                print(f"🛑 Force-killed stuck process {job.process_pid}")
+                            except:
+                                pass
 
 
 # ============================================================================
@@ -324,6 +414,20 @@ async def list_jobs():
     }
 
 
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str):
+    """Cancel a running or queued job"""
+    if job_id not in service.jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    success = service.cancel_job(job_id)
+    
+    if not success:
+        raise HTTPException(status_code=400, detail="Job cannot be cancelled (already completed/failed)")
+    
+    return {"success": True, "job_id": job_id}
+
+
 @app.delete("/api/jobs/{job_id}")
 async def delete_job(job_id: str):
     """Delete a job"""
@@ -333,7 +437,8 @@ async def delete_job(job_id: str):
     job = service.jobs[job_id]
     
     if job.status == "processing":
-        raise HTTPException(status_code=400, detail="Cannot delete job while processing")
+        # Cancel instead of just deleting
+        service.cancel_job(job_id)
     
     del service.jobs[job_id]
     return {"success": True}

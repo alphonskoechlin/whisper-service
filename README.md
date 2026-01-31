@@ -8,8 +8,12 @@ Keep Whisper model loaded in RAM for fast, repeated transcriptions.
 - 🎯 **REST API** - Submit jobs, check progress, get results
 - 🌐 **Web UI** - Easy model selection and job management
 - ⚙️ **Background processing** - Non-blocking job queue
-- 📊 **Progress tracking** - Real-time status updates
-- 🔄 **Multiple models** - Switch between tiny, base, small, medium, large
+- 📊 **Real-time progress** - Granular updates every 2 seconds (30% → 90%)
+- ⏱️  **Duration tracking** - See total encoding time for each job
+- 🛑 **Job cancellation** - Cancel running or queued jobs
+- 📋 **Verbose logging** - Detailed logs with debugging info
+- 🔄 **Multiple models** - Switch between tiny, base, small, medium, large, large-v3-turbo
+- 🔧 **Auto-start** - launchd integration for automatic startup (macOS)
 
 ## Quick Start
 

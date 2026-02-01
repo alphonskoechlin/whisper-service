@@ -514,10 +514,11 @@ async def download_youtube(request: YouTubeRequest):
             
             cmd = [
                 "yt-dlp",
-                "-x",                          # Extract audio
-                "--audio-format", "mp3",       # Convert to MP3
-                "--audio-quality", "0",        # Best quality
-                "-o", output_template,         # Output template
+                "-x",                                    # Extract audio
+                "--audio-format", "mp3",                # Convert to MP3
+                "--audio-quality", "0",                 # Best quality
+                "--remote-components", "ejs:github",    # Help solve JS challenges
+                "-o", output_template,                  # Output template
                 url
             ]
             logger.info(f"📥 Downloading AUDIO from YouTube (MP3): {url}")
@@ -527,8 +528,9 @@ async def download_youtube(request: YouTubeRequest):
             
             cmd = [
                 "yt-dlp",
-                "-f", "best",                  # Best video format
-                "-o", output_template,         # Output template
+                "-f", "best",                           # Best video format
+                "--remote-components", "ejs:github",    # Help solve JS challenges
+                "-o", output_template,                  # Output template
                 url
             ]
             logger.info(f"📥 Downloading VIDEO from YouTube (MP4): {url}")

@@ -466,7 +466,7 @@
                 <form id="youtube-form">
                     <div class="form-group">
                         <label for="youtube-url">YouTube URL or Video ID</label>
-                        <input type="url" id="youtube-url" required placeholder="https://youtu.be/... or video-id">
+                        <input type="text" id="youtube-url" required placeholder="https://youtu.be/... or l6vyrCL56wg">
                     </div>
                     
                     <div class="form-row">
@@ -616,7 +616,8 @@
         document.getElementById('youtube-form').onsubmit = async (e) => {
             e.preventDefault();
             
-            const url = document.getElementById('youtube-url').value;
+            const urlInput = document.getElementById('youtube-url');
+            const url = urlInput.value;
             const language = document.getElementById('youtube-language').value;
             const fullVideo = document.getElementById('youtube-video').checked;
             
@@ -632,15 +633,16 @@
                 });
                 
                 if (res.ok) {
-                    const data = await res.json();
-                    alert(`Job submitted: ${data.job_id}\nDownloaded: ${data.downloaded_file}`);
-                    document.getElementById('youtube-url').value = '';
+                    // Silent submission - just clear form and update jobs list
+                    urlInput.value = '';
                     loadJobs();
                 } else {
+                    // Only show alert for actual errors
                     const error = await res.json();
                     alert('Error: ' + error.detail);
                 }
             } catch (err) {
+                // Only show alert for network/parsing errors
                 alert('Error: ' + err.message);
             }
         };
@@ -649,7 +651,8 @@
         document.getElementById('transcribe-form').onsubmit = async (e) => {
             e.preventDefault();
             
-            const filePath = document.getElementById('file-path').value;
+            const filePathInput = document.getElementById('file-path');
+            const filePath = filePathInput.value;
             const language = document.getElementById('language').value;
             
             try {
@@ -664,15 +667,16 @@
                 });
                 
                 if (res.ok) {
-                    const data = await res.json();
-                    alert(`Job submitted: ${data.job_id}`);
-                    document.getElementById('file-path').value = '';
+                    // Silent submission - just clear form and update jobs list
+                    filePathInput.value = '';
                     loadJobs();
                 } else {
+                    // Only show alert for actual errors
                     const error = await res.json();
                     alert('Error: ' + error.detail);
                 }
             } catch (err) {
+                // Only show alert for network/parsing errors
                 alert('Error: ' + err.message);
             }
         };

@@ -473,51 +473,108 @@ async def download_youtube(request: YouTubeRequest):
     url_or_id = request.url
     
     try:
-        # Normalize YouTube URL/ID
+        # Normalize YouTube URL/ID - accept both full URLs and plain 11-char IDs
+        video_id = None
+        
+        # Try extracting from URL first
         if url_or_id.startswith("http"):
             match = re.search(r"(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})", url_or_id)
-            if not match:
-                raise HTTPException(status_code=400, detail="Invalid YouTube URL")
-            video_id = match.group(1)
-            url = f"https://www.youtube.com/watch?v={video_id}"
-        else:
-            # Assume it's a video ID
-            if not re.match(r"^[a-zA-Z0-9_-]{11}$", url_or_id):
-                raise HTTPException(status_code=400, detail="Invalid YouTube video ID")
-            video_id = url_or_id
-            url = f"https://www.youtube.com/watch?v={video_id}"
+            if match:
+                video_id = match.group(1)
+                logger.info(f"✅ Extracted video ID from URL: {video_id}")
+        
+        # If no URL match, try as plain ID
+        if not video_id:
+            if re.match(r"^[a-zA-Z0-9_-]{11}$", url_or_id):
+                video_id = url_or_id
+                logger.info(f"✅ Using plain video ID: {video_id}")
+        
+        # If still no match, error
+        if not video_id:
+            logger.error(f"Invalid YouTube URL or video ID: {url_or_id}")
+            raise HTTPException(status_code=400, detail="Invalid YouTube URL or video ID (must be 11 alphanumeric characters for plain ID, or full URL)")
+        
+        url = f"https://www.youtube.com/watch?v={video_id}"
         
         # Create temp directory for downloads
         temp_dir = Path("/tmp/whisper-youtube")
         temp_dir.mkdir(parents=True, exist_ok=True)
+        logger.info(f"📁 Temp directory: {temp_dir}")
+        
+        # Verify directory is writable
+        if not os.access(temp_dir, os.W_OK):
+            logger.error(f"Temp directory not writable: {temp_dir}")
+            raise HTTPException(status_code=500, detail=f"Temp directory not writable: {temp_dir}")
         
         # Download using yt-dlp
         if request.audio_only:
-            output_path = temp_dir / f"{video_id}.mp3"
+            # Use template with explicit extension to avoid yt-dlp's automatic naming
+            output_template = str(temp_dir / f"{video_id}.%(ext)s")
+            expected_output = temp_dir / f"{video_id}.mp3"
+            
             cmd = [
                 "yt-dlp",
-                "-x",
-                "--audio-format", "mp3",
-                "--audio-quality", "0",
-                "-o", str(output_path),
+                "-x",                          # Extract audio
+                "--audio-format", "mp3",       # Convert to MP3
+                "--audio-quality", "0",        # Best quality
+                "-o", output_template,         # Output template
                 url
             ]
+            logger.info(f"📥 Downloading AUDIO from YouTube (MP3): {url}")
         else:
-            output_path = temp_dir / f"{video_id}.mp4"
+            output_template = str(temp_dir / f"{video_id}.%(ext)s")
+            expected_output = temp_dir / f"{video_id}.mp4"
+            
             cmd = [
                 "yt-dlp",
-                "-f", "best",
-                "-o", str(output_path),
+                "-f", "best",                  # Best video format
+                "-o", output_template,         # Output template
                 url
             ]
+            logger.info(f"📥 Downloading VIDEO from YouTube (MP4): {url}")
         
-        logger.info(f"📥 Downloading from YouTube: {url}")
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        logger.info(f"🎬 yt-dlp command: {' '.join(cmd)}")
         
-        if not output_path.exists():
-            raise HTTPException(status_code=500, detail="Download failed: output file not created")
+        # Run yt-dlp with better error handling
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
         
-        logger.info(f"✅ Downloaded to: {output_path}")
+        if result.returncode != 0:
+            error_msg = result.stderr or result.stdout
+            logger.error(f"❌ yt-dlp failed with code {result.returncode}")
+            logger.error(f"   Output: {error_msg[-500:]}")  # Last 500 chars
+            raise HTTPException(
+                status_code=500,
+                detail=f"Download failed (code {result.returncode}): {error_msg[-200:]}"
+            )
+        
+        logger.info(f"🎬 yt-dlp output:\n{result.stdout[-500:]}")  # Last 500 chars of output
+        
+        # Find the actual downloaded file (yt-dlp may use different extension)
+        # Try the expected path first
+        output_path = None
+        
+        if expected_output.exists():
+            output_path = expected_output
+            logger.info(f"✅ Found expected file: {output_path}")
+        else:
+            # Search for any file matching the video ID in the temp directory
+            matching_files = list(temp_dir.glob(f"{video_id}*"))
+            if matching_files:
+                output_path = matching_files[0]
+                logger.info(f"✅ Found downloaded file: {output_path}")
+            else:
+                logger.error(f"❌ Downloaded file not found")
+                logger.error(f"   Expected: {expected_output}")
+                logger.error(f"   Directory contents: {list(temp_dir.glob('*'))}")
+                raise HTTPException(status_code=500, detail="Download succeeded but output file not found")
+        
+        # Verify file is readable
+        if not os.access(output_path, os.R_OK):
+            logger.error(f"❌ Downloaded file not readable: {output_path}")
+            raise HTTPException(status_code=500, detail=f"Downloaded file not readable: {output_path}")
+        
+        file_size_mb = output_path.stat().st_size / 1024 / 1024
+        logger.info(f"✅ Downloaded successfully: {output_path} ({file_size_mb:.2f} MB)")
         
         # Submit for transcription
         job_id = service.submit_job(
@@ -526,21 +583,33 @@ async def download_youtube(request: YouTubeRequest):
             task="transcribe"
         )
         
+        logger.info(f"📋 Submitted transcription job: {job_id}")
+        
         return {
             "job_id": job_id,
             "video_id": video_id,
             "downloaded_file": str(output_path),
+            "file_size_mb": file_size_mb,
             "audio_only": request.audio_only
         }
     
+    except subprocess.TimeoutExpired:
+        logger.error(f"❌ Download timeout (exceeded 10 minutes)")
+        raise HTTPException(status_code=500, detail="Download timeout (exceeded 10 minutes)")
     except subprocess.CalledProcessError as e:
-        logger.error(f"yt-dlp error: {e.stderr}")
-        raise HTTPException(status_code=500, detail=f"Download failed: {e.stderr}")
+        logger.error(f"❌ yt-dlp subprocess error: {e}")
+        logger.error(f"   stderr: {e.stderr}")
+        logger.error(f"   stdout: {e.stdout}")
+        raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
     except FileNotFoundError:
-        raise HTTPException(status_code=500, detail="yt-dlp not found. Install with: pip install yt-dlp")
+        logger.error(f"❌ yt-dlp not found in PATH")
+        raise HTTPException(status_code=500, detail="yt-dlp not installed. Install with: brew install yt-dlp")
+    except HTTPException:
+        # Re-raise HTTP exceptions
+        raise
     except Exception as e:
-        logger.error(f"Error downloading YouTube video: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"❌ Unexpected error downloading YouTube video: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 
 @app.post("/api/transcribe")

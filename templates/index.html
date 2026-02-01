@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Whisper Service</title>
+    
+    <!-- Carbon Design System CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@carbon/styles@1.48.0/css/styles.min.css">
+    
     <style>
         * {
             margin: 0;
@@ -11,82 +15,134 @@
             box-sizing: border-box;
         }
         
+        html, body {
+            height: 100%;
+        }
+        
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
+            background: #f4f4f4;
+            display: flex;
+            flex-direction: column;
         }
         
-        .container {
-            max-width: 1000px;
+        .app-header {
+            background: #161616;
+            color: white;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        .app-header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .app-header .subtitle {
+            font-size: 14px;
+            color: #a8a8a8;
+        }
+        
+        .app-content {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+        }
+        
+        .max-width-container {
+            max-width: 1200px;
             margin: 0 auto;
+            width: 100%;
+        }
+        
+        .card {
             background: white;
-            border-radius: 12px;
-            padding: 30px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+            padding: 24px;
+            margin-bottom: 24px;
         }
         
-        h1 {
-            color: #667eea;
-            margin-bottom: 10px;
-            font-size: 32px;
+        .card h2 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #161616;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
         
-        .subtitle {
-            color: #666;
-            margin-bottom: 30px;
+        .model-status-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 16px;
+            background: #f4f4f4;
+            border-radius: 4px;
+            margin-bottom: 16px;
+            font-size: 14px;
         }
         
-        .section {
-            margin-bottom: 30px;
-            padding: 20px;
-            background: #f8f9fa;
-            border-radius: 8px;
+        .status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 4px;
         }
         
-        .section h2 {
-            color: #333;
-            margin-bottom: 15px;
-            font-size: 20px;
+        .status-dot.ok {
+            background: #24a148;
+        }
+        
+        .status-dot.error {
+            background: #da1e28;
         }
         
         .model-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 10px;
-            margin-top: 10px;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
         }
         
         .model-card {
-            padding: 15px;
+            position: relative;
+            padding: 16px;
             background: white;
             border: 2px solid #e0e0e0;
-            border-radius: 8px;
+            border-radius: 4px;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.2s ease;
             text-align: center;
         }
         
         .model-card:hover {
-            border-color: #667eea;
-            transform: translateY(-2px);
+            border-color: #0f62fe;
+            background: #f4f4f4;
         }
         
         .model-card.active {
-            border-color: #667eea;
-            background: #f0f4ff;
+            border-color: #0f62fe;
+            background: #e3f2fd;
+            box-shadow: 0 2px 4px rgba(15, 98, 254, 0.2);
         }
         
         .model-card.loading {
             opacity: 0.6;
             cursor: wait;
+            pointer-events: none;
         }
         
         .model-name {
             font-weight: 600;
-            color: #333;
-            margin-bottom: 5px;
+            color: #161616;
+            margin-bottom: 4px;
+            font-size: 14px;
         }
         
         .model-size {
@@ -95,64 +151,152 @@
         }
         
         .form-group {
-            margin-bottom: 15px;
+            margin-bottom: 20px;
         }
         
         label {
             display: block;
-            margin-bottom: 5px;
+            margin-bottom: 8px;
             font-weight: 500;
-            color: #333;
-        }
-        
-        input, select {
-            width: 100%;
-            padding: 10px;
-            border: 2px solid #e0e0e0;
-            border-radius: 6px;
+            color: #161616;
             font-size: 14px;
         }
         
-        button {
-            background: #667eea;
-            color: white;
+        input[type="text"],
+        input[type="url"],
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #8d8d8d;
+            border-radius: 4px;
+            font-size: 14px;
+            background: white;
+            color: #161616;
+            font-family: inherit;
+        }
+        
+        input[type="text"]:focus,
+        input[type="url"]:focus,
+        select:focus {
+            outline: 2px solid #0f62fe;
+            outline-offset: -2px;
+            border-color: #0f62fe;
+        }
+        
+        input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            cursor: pointer;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        
+        .checkbox-group label {
+            display: flex;
+            align-items: center;
+            margin: 0;
+            font-size: 14px;
+            cursor: pointer;
+            font-weight: normal;
+        }
+        
+        .btn {
+            padding: 10px 24px;
             border: none;
-            padding: 12px 24px;
-            border-radius: 6px;
-            font-size: 16px;
+            border-radius: 4px;
+            font-size: 14px;
             font-weight: 600;
             cursor: pointer;
-            transition: background 0.2s;
+            transition: all 0.2s ease;
+            text-align: center;
+            display: inline-block;
+            text-decoration: none;
         }
         
-        button:hover {
-            background: #5568d3;
+        .btn-primary {
+            background: #0f62fe;
+            color: white;
         }
         
-        button:disabled {
-            background: #ccc;
+        .btn-primary:hover {
+            background: #0353e9;
+        }
+        
+        .btn-primary:disabled {
+            background: #c6c6c6;
             cursor: not-allowed;
+            color: #525252;
         }
         
-        .job {
-            padding: 15px;
+        .btn-danger {
+            background: #da1e28;
+            color: white;
+            padding: 4px 12px;
+            font-size: 12px;
+        }
+        
+        .btn-danger:hover {
+            background: #ba1b23;
+        }
+        
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 12px;
+            margin-top: 12px;
+        }
+        
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        
+        @media (max-width: 768px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .jobs-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        
+        .job-item {
+            padding: 16px;
             background: white;
-            border-radius: 8px;
-            margin-bottom: 10px;
-            border-left: 4px solid #667eea;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            border-left: 4px solid #0f62fe;
         }
         
         .job-header {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
+            align-items: flex-start;
+            margin-bottom: 12px;
+            gap: 16px;
         }
         
         .job-id {
-            font-family: monospace;
+            font-family: 'IBM Plex Mono', monospace;
             font-size: 12px;
-            color: #666;
+            color: #525252;
+            word-break: break-all;
+            flex: 1;
+        }
+        
+        .job-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-shrink: 0;
         }
         
         .job-status {
@@ -160,149 +304,240 @@
             border-radius: 12px;
             font-size: 12px;
             font-weight: 600;
+            white-space: nowrap;
         }
         
-        .status-queued { background: #ffeaa7; color: #d63031; }
-        .status-processing { background: #74b9ff; color: #0984e3; }
-        .status-completed { background: #55efc4; color: #00b894; }
-        .status-failed { background: #ff7675; color: #d63031; }
-        .status-cancelled { background: #dfe6e9; color: #2d3436; }
+        .status-queued {
+            background: #fff4ce;
+            color: #b8860b;
+        }
+        
+        .status-processing {
+            background: #cce5ff;
+            color: #0043ce;
+        }
+        
+        .status-completed {
+            background: #d0e0c4;
+            color: #198754;
+        }
+        
+        .status-failed {
+            background: #ffddd5;
+            color: #da1e28;
+        }
+        
+        .status-cancelled {
+            background: #e0e0e0;
+            color: #525252;
+        }
+        
+        .job-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+            margin-bottom: 12px;
+            font-size: 13px;
+        }
+        
+        .job-detail-item {
+            color: #525252;
+        }
+        
+        .job-detail-label {
+            font-weight: 600;
+            color: #161616;
+        }
+        
+        .progress-container {
+            margin-bottom: 12px;
+        }
         
         .progress-bar {
             width: 100%;
-            height: 6px;
+            height: 4px;
             background: #e0e0e0;
-            border-radius: 3px;
+            border-radius: 2px;
             overflow: hidden;
-            margin: 10px 0;
         }
         
         .progress-fill {
             height: 100%;
-            background: linear-gradient(90deg, #667eea, #764ba2);
-            transition: width 0.3s;
+            background: linear-gradient(90deg, #0f62fe, #0353e9);
+            transition: width 0.3s ease;
         }
         
         .job-result {
-            background: #f8f9fa;
-            padding: 10px;
+            background: #f4f4f4;
+            padding: 12px;
             border-radius: 4px;
-            margin-top: 10px;
+            border-left: 4px solid #0f62fe;
+            margin-bottom: 12px;
             white-space: pre-wrap;
-            font-size: 14px;
-            max-height: 200px;
+            font-size: 13px;
+            font-family: 'IBM Plex Mono', monospace;
+            max-height: 300px;
             overflow-y: auto;
+            color: #161616;
         }
         
-        .error {
-            color: #d63031;
-            background: #ffe0e0;
-            padding: 10px;
+        .job-error {
+            background: #fff4f4;
+            border-left: 4px solid #da1e28;
+            color: #da1e28;
+            padding: 12px;
             border-radius: 4px;
-            margin-top: 10px;
+            margin-bottom: 12px;
+            font-size: 13px;
         }
-        
-        .status-indicator {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            margin-right: 8px;
-        }
-        
-        .status-ok { background: #00b894; }
-        .status-error { background: #d63031; }
         
         .empty-state {
             text-align: center;
-            padding: 40px;
-            color: #999;
+            padding: 60px 20px;
+            color: #8d8d8d;
+        }
+        
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        .empty-state-text {
+            font-size: 14px;
+        }
+        
+        /* Loading spinner */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #e0e0e0;
+            border-top-color: #0f62fe;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Accessibility */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border-width: 0;
         }
     </style>
 </head>
 <body>
-    <div class="container">
+    <!-- App Header -->
+    <div class="app-header">
         <h1>🎤 Whisper Service</h1>
         <p class="subtitle">Keep model loaded in RAM for fast transcription</p>
-        
-        <!-- Model Selection -->
-        <div class="section">
-            <h2>Model Selection</h2>
-            <div id="model-status"></div>
-            <div class="model-grid" id="model-grid"></div>
-        </div>
-        
-        <!-- YouTube Download & Transcription -->
-        <div class="section">
-            <h2>📹 Download from YouTube</h2>
-            <form id="youtube-form">
-                <div class="form-group">
-                    <label for="youtube-url">YouTube URL or Video ID</label>
-                    <input type="text" id="youtube-url" required placeholder="https://youtu.be/... or video-id">
+    </div>
+    
+    <!-- App Content -->
+    <div class="app-content">
+        <div class="max-width-container">
+            
+            <!-- Model Selection Card -->
+            <div class="card">
+                <h2>Model Selection</h2>
+                
+                <!-- Status Indicator -->
+                <div class="model-status-indicator" id="model-status">
+                    <span class="status-dot error"></span>
+                    <span>Loading models...</span>
                 </div>
                 
-                <div class="form-group">
-                    <label for="youtube-language">Language (optional)</label>
-                    <select id="youtube-language">
-                        <option value="">Auto-detect</option>
-                        <option value="en">English</option>
-                        <option value="de">German</option>
-                        <option value="fr">French</option>
-                        <option value="es">Spanish</option>
-                        <option value="it">Italian</option>
-                        <option value="pt">Portuguese</option>
-                        <option value="nl">Dutch</option>
-                        <option value="ja">Japanese</option>
-                        <option value="zh">Chinese</option>
-                    </select>
-                </div>
-                
-                <div class="form-group">
-                    <label>
-                        <input type="checkbox" id="youtube-video" style="width: auto;">
-                        Download full video (slower, default: audio-only)
-                    </label>
-                </div>
-                
-                <button type="submit">Download & Transcribe</button>
-            </form>
-        </div>
-        
-        <!-- Local File Transcription -->
-        <div class="section">
-            <h2>📄 Transcribe Local File</h2>
-            <form id="transcribe-form">
-                <div class="form-group">
-                    <label for="file-path">File Path</label>
-                    <input type="text" id="file-path" required placeholder="/path/to/audio.mp3">
-                </div>
-                
-                <div class="form-group">
-                    <label for="language">Language (optional)</label>
-                    <select id="language">
-                        <option value="">Auto-detect</option>
-                        <option value="en">English</option>
-                        <option value="de">German</option>
-                        <option value="fr">French</option>
-                        <option value="es">Spanish</option>
-                        <option value="it">Italian</option>
-                        <option value="pt">Portuguese</option>
-                        <option value="nl">Dutch</option>
-                        <option value="ja">Japanese</option>
-                        <option value="zh">Chinese</option>
-                    </select>
-                </div>
-                
-                <button type="submit">Start Transcription</button>
-            </form>
-        </div>
-        
-        <!-- Jobs -->
-        <div class="section">
-            <h2>Jobs</h2>
-            <div id="jobs-list"></div>
+                <!-- Model Grid -->
+                <div class="model-grid" id="model-grid"></div>
+            </div>
+            
+            <!-- YouTube Section -->
+            <div class="card">
+                <h2>📹 Download from YouTube</h2>
+                <form id="youtube-form">
+                    <div class="form-group">
+                        <label for="youtube-url">YouTube URL or Video ID</label>
+                        <input type="url" id="youtube-url" required placeholder="https://youtu.be/... or video-id">
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="youtube-language">Language (optional)</label>
+                            <select id="youtube-language">
+                                <option value="">Auto-detect</option>
+                                <option value="en">English</option>
+                                <option value="de">German</option>
+                                <option value="fr">French</option>
+                                <option value="es">Spanish</option>
+                                <option value="it">Italian</option>
+                                <option value="pt">Portuguese</option>
+                                <option value="nl">Dutch</option>
+                                <option value="ja">Japanese</option>
+                                <option value="zh">Chinese</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="checkbox-group">
+                        <label>
+                            <input type="checkbox" id="youtube-video">
+                            Download full video (slower, default: audio-only)
+                        </label>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">Download & Transcribe</button>
+                </form>
+            </div>
+            
+            <!-- Local File Transcription -->
+            <div class="card">
+                <h2>📄 Transcribe Local File</h2>
+                <form id="transcribe-form">
+                    <div class="form-group">
+                        <label for="file-path">File Path</label>
+                        <input type="text" id="file-path" required placeholder="/path/to/audio.mp3">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="language">Language (optional)</label>
+                        <select id="language">
+                            <option value="">Auto-detect</option>
+                            <option value="en">English</option>
+                            <option value="de">German</option>
+                            <option value="fr">French</option>
+                            <option value="es">Spanish</option>
+                            <option value="it">Italian</option>
+                            <option value="pt">Portuguese</option>
+                            <option value="nl">Dutch</option>
+                            <option value="ja">Japanese</option>
+                            <option value="zh">Chinese</option>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">Start Transcription</button>
+                </form>
+            </div>
+            
+            <!-- Jobs Section -->
+            <div class="card">
+                <h2>Jobs</h2>
+                <div id="jobs-list"></div>
+            </div>
+            
         </div>
     </div>
+    
+    <!-- Carbon Design System JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/@carbon/web-components@2.16.0/es/index.min.js"></script>
     
     <script>
         const API_BASE = '';
@@ -337,6 +572,7 @@
                 updateStatus(data.current);
             } catch (err) {
                 console.error('Failed to load models:', err);
+                updateStatus('Error loading models');
             }
         }
         
@@ -367,12 +603,12 @@
         function updateStatus(text) {
             const status = document.getElementById('model-status');
             const isLoaded = currentModel !== null;
+            const statusDot = isLoaded ? 'ok' : 'error';
+            const displayText = text || (isLoaded ? `Currently loaded: ${currentModel}` : 'No model loaded');
             
             status.innerHTML = `
-                <p style="margin-bottom: 10px;">
-                    <span class="status-indicator ${isLoaded ? 'status-ok' : 'status-error'}"></span>
-                    <strong>${text || 'No model loaded'}</strong>
-                </p>
+                <span class="status-dot ${statusDot}"></span>
+                <span><strong>${displayText}</strong></span>
             `;
         }
         
@@ -450,50 +686,75 @@
                 const list = document.getElementById('jobs-list');
                 
                 if (data.jobs.length === 0) {
-                    list.innerHTML = '<div class="empty-state">No jobs yet</div>';
+                    list.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📋</div>
+                            <div class="empty-state-text">No jobs yet. Submit a file to get started.</div>
+                        </div>
+                    `;
                     return;
                 }
                 
-                list.innerHTML = data.jobs
-                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-                    .map(job => `
-                        <div class="job">
-                            <div class="job-header">
-                                <div class="job-id">${job.job_id}</div>
-                                <div style="display: flex; gap: 10px; align-items: center;">
-                                    <div class="job-status status-${job.status}">${job.status}</div>
-                                    ${job.status === 'processing' || job.status === 'queued' ? `
-                                        <button onclick="cancelJob('${job.job_id}')" style="padding: 4px 12px; font-size: 12px; background: #d63031;">
-                                            Cancel
+                list.innerHTML = `
+                    <div class="jobs-list">
+                        ${data.jobs
+                            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                            .map(job => `
+                                <div class="job-item">
+                                    <div class="job-header">
+                                        <div class="job-id">
+                                            <strong>ID:</strong> ${job.job_id}
+                                        </div>
+                                        <div class="job-actions">
+                                            <div class="job-status status-${job.status}">${job.status}</div>
+                                            ${job.status === 'processing' || job.status === 'queued' ? `
+                                                <button onclick="cancelJob('${job.job_id}')" class="btn btn-danger">
+                                                    Cancel
+                                                </button>
+                                            ` : ''}
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="job-details">
+                                        <div class="job-detail-item">
+                                            <span class="job-detail-label">File:</span> ${job.file_path}
+                                        </div>
+                                        ${job.language ? `
+                                            <div class="job-detail-item">
+                                                <span class="job-detail-label">Language:</span> ${job.language}
+                                            </div>
+                                        ` : ''}
+                                        ${job.duration_seconds ? `
+                                            <div class="job-detail-item">
+                                                <span class="job-detail-label">Duration:</span> ${job.duration_seconds.toFixed(2)}s
+                                            </div>
+                                        ` : ''}
+                                    </div>
+                                    
+                                    ${job.status === 'processing' ? `
+                                        <div class="progress-container">
+                                            <div class="progress-bar">
+                                                <div class="progress-fill" style="width: ${job.progress * 100}%"></div>
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                    
+                                    ${job.result ? `
+                                        <div class="job-result">${job.result}</div>
+                                        <button onclick="copyTranscript('${job.job_id}')" class="btn btn-primary btn-small">
+                                            📋 Copy Transcript
                                         </button>
                                     ` : ''}
+                                    
+                                    ${job.error ? `<div class="job-error">❌ Error: ${job.error}</div>` : ''}
                                 </div>
-                            </div>
-                            <div><strong>File:</strong> ${job.file_path}</div>
-                            ${job.language ? `<div><strong>Language:</strong> ${job.language}</div>` : ''}
-                            ${job.duration_seconds ? `<div><strong>Duration:</strong> ${job.duration_seconds.toFixed(2)}s</div>` : ''}
-                            ${job.status === 'processing' ? `
-                                <div class="progress-bar">
-                                    <div class="progress-fill" style="width: ${job.progress * 100}%"></div>
-                                </div>
-                            ` : ''}
-                            ${job.result ? `
-                                <div class="job-result">${job.result}</div>
-                                <button onclick="copyTranscript('${job.job_id}')" style="margin-top: 10px; font-size: 14px;">
-                                    📋 Copy Transcript
-                                </button>
-                            ` : ''}
-                            ${job.error ? `<div class="error">${job.error}</div>` : ''}
-                        </div>
-                    `).join('');
+                            `).join('')}
+                    </div>
+                `;
             } catch (err) {
                 console.error('Failed to load jobs:', err);
             }
         }
-        
-        // Initial load
-        loadModels();
-        loadJobs();
         
         // Cancel job
         async function cancelJob(jobId) {
@@ -530,6 +791,10 @@
                 alert('Error: ' + err.message);
             }
         }
+        
+        // Initial load
+        loadModels();
+        loadJobs();
         
         // Poll for updates every 2 seconds
         pollInterval = setInterval(loadJobs, 2000);

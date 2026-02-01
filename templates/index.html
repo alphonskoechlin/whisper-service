@@ -232,9 +232,45 @@
             <div class="model-grid" id="model-grid"></div>
         </div>
         
-        <!-- Transcription Form -->
+        <!-- YouTube Download & Transcription -->
         <div class="section">
-            <h2>New Transcription</h2>
+            <h2>📹 Download from YouTube</h2>
+            <form id="youtube-form">
+                <div class="form-group">
+                    <label for="youtube-url">YouTube URL or Video ID</label>
+                    <input type="text" id="youtube-url" required placeholder="https://youtu.be/... or video-id">
+                </div>
+                
+                <div class="form-group">
+                    <label for="youtube-language">Language (optional)</label>
+                    <select id="youtube-language">
+                        <option value="">Auto-detect</option>
+                        <option value="en">English</option>
+                        <option value="de">German</option>
+                        <option value="fr">French</option>
+                        <option value="es">Spanish</option>
+                        <option value="it">Italian</option>
+                        <option value="pt">Portuguese</option>
+                        <option value="nl">Dutch</option>
+                        <option value="ja">Japanese</option>
+                        <option value="zh">Chinese</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="youtube-video" style="width: auto;">
+                        Download full video (slower, default: audio-only)
+                    </label>
+                </div>
+                
+                <button type="submit">Download & Transcribe</button>
+            </form>
+        </div>
+        
+        <!-- Local File Transcription -->
+        <div class="section">
+            <h2>📄 Transcribe Local File</h2>
             <form id="transcribe-form">
                 <div class="form-group">
                     <label for="file-path">File Path</label>
@@ -340,6 +376,39 @@
             `;
         }
         
+        // Submit YouTube download
+        document.getElementById('youtube-form').onsubmit = async (e) => {
+            e.preventDefault();
+            
+            const url = document.getElementById('youtube-url').value;
+            const language = document.getElementById('youtube-language').value;
+            const fullVideo = document.getElementById('youtube-video').checked;
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/youtube/download`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        url: url,
+                        audio_only: !fullVideo,
+                        language: language || null
+                    })
+                });
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    alert(`Job submitted: ${data.job_id}\nDownloaded: ${data.downloaded_file}`);
+                    document.getElementById('youtube-url').value = '';
+                    loadJobs();
+                } else {
+                    const error = await res.json();
+                    alert('Error: ' + error.detail);
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        };
+        
         // Submit transcription
         document.getElementById('transcribe-form').onsubmit = async (e) => {
             e.preventDefault();
@@ -361,6 +430,7 @@
                 if (res.ok) {
                     const data = await res.json();
                     alert(`Job submitted: ${data.job_id}`);
+                    document.getElementById('file-path').value = '';
                     loadJobs();
                 } else {
                     const error = await res.json();

@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+import re
 
 # Configure logging
 logging.basicConfig(
@@ -53,6 +54,12 @@ class TranscriptionRequest(BaseModel):
     file_path: str
     language: Optional[str] = None
     task: str = "transcribe"  # or "translate"
+
+
+class YouTubeRequest(BaseModel):
+    url: str  # YouTube URL or video ID
+    audio_only: bool = True  # Download audio only (faster) or full video
+    language: Optional[str] = None
 
 
 class TranscriptionJob(BaseModel):
@@ -458,6 +465,82 @@ async def load_model(model_name: str):
         raise HTTPException(status_code=500, detail="Failed to load model")
     
     return {"success": True, "model": model_name}
+
+
+@app.post("/api/youtube/download")
+async def download_youtube(request: YouTubeRequest):
+    """Download audio from YouTube video and submit for transcription"""
+    url_or_id = request.url
+    
+    try:
+        # Normalize YouTube URL/ID
+        if url_or_id.startswith("http"):
+            match = re.search(r"(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})", url_or_id)
+            if not match:
+                raise HTTPException(status_code=400, detail="Invalid YouTube URL")
+            video_id = match.group(1)
+            url = f"https://www.youtube.com/watch?v={video_id}"
+        else:
+            # Assume it's a video ID
+            if not re.match(r"^[a-zA-Z0-9_-]{11}$", url_or_id):
+                raise HTTPException(status_code=400, detail="Invalid YouTube video ID")
+            video_id = url_or_id
+            url = f"https://www.youtube.com/watch?v={video_id}"
+        
+        # Create temp directory for downloads
+        temp_dir = Path("/tmp/whisper-youtube")
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Download using yt-dlp
+        if request.audio_only:
+            output_path = temp_dir / f"{video_id}.mp3"
+            cmd = [
+                "yt-dlp",
+                "-x",
+                "--audio-format", "mp3",
+                "--audio-quality", "0",
+                "-o", str(output_path),
+                url
+            ]
+        else:
+            output_path = temp_dir / f"{video_id}.mp4"
+            cmd = [
+                "yt-dlp",
+                "-f", "best",
+                "-o", str(output_path),
+                url
+            ]
+        
+        logger.info(f"📥 Downloading from YouTube: {url}")
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        
+        if not output_path.exists():
+            raise HTTPException(status_code=500, detail="Download failed: output file not created")
+        
+        logger.info(f"✅ Downloaded to: {output_path}")
+        
+        # Submit for transcription
+        job_id = service.submit_job(
+            file_path=str(output_path),
+            language=request.language,
+            task="transcribe"
+        )
+        
+        return {
+            "job_id": job_id,
+            "video_id": video_id,
+            "downloaded_file": str(output_path),
+            "audio_only": request.audio_only
+        }
+    
+    except subprocess.CalledProcessError as e:
+        logger.error(f"yt-dlp error: {e.stderr}")
+        raise HTTPException(status_code=500, detail=f"Download failed: {e.stderr}")
+    except FileNotFoundError:
+        raise HTTPException(status_code=500, detail="yt-dlp not found. Install with: pip install yt-dlp")
+    except Exception as e:
+        logger.error(f"Error downloading YouTube video: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/transcribe")
